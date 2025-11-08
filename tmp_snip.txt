@@ -1,0 +1,5 @@
+﻿      level: "request",
+      summary: `Story request ·  ${selectedProvider.label}`,
+      payload: {
+        provider: selectedProvider.id,
+        model: selectedModel,

@@ -1,0 +1,53 @@
+﻿import { motion } from "framer-motion";
+import { ArrowRight, Star } from "lucide-react";
+import { Link } from "react-router-dom";
+import { PublishedStory } from "../../context/LibraryContext";
+
+interface PublishedStoryCardProps {
+  story: PublishedStory;
+  averageRating: number;
+}
+
+export function PublishedStoryCard({ story, averageRating }: PublishedStoryCardProps) {
+  const reviewCount = story.reviews.length;
+
+  return (
+    <motion.article
+      className="glass-card published-story-card"
+      initial={{ opacity: 0, y: 20 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.4 }}
+      transition={{ duration: 0.4 }}
+    >
+      <header>
+        <h3>{story.metadata.title}</h3>
+        <p>{story.summary}</p>
+      </header>
+      <ul className="story-tag-list">
+        {[story.metadata.genre, story.metadata.tone, story.metadata.perspective]
+          .filter(Boolean)
+          .slice(0, 3)
+          .map((tag) => (
+            <li key={tag}>{tag}</li>
+          ))}
+        {story.tags.map((tag) => (
+          <li key={tag}>{tag}</li>
+        ))}
+      </ul>
+      <footer>
+        <div className="story-card-meta">
+          <span>{new Date(story.publishedAt).toLocaleDateString()}</span>
+          <span className="story-rating">
+            <Star size={14} /> {averageRating.toFixed(1)} ({reviewCount})
+          </span>
+        </div>
+        <div className="story-card-actions">
+          <Link to={`/stories/${story.id}`} className="ghost-button">
+            Read story <ArrowRight size={14} />
+          </Link>
+        </div>
+      </footer>
+    </motion.article>
+  );
+}
+

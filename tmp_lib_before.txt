@@ -1,0 +1,157 @@
+﻿import { createContext, ReactNode, useCallback, useContext, useMemo, useReducer } from "react";
+import { StoryMetadata } from "./WorkspaceContext";
+import { generateId } from "../utils/crypto";
+
+export interface StoryReview {
+  id: string;
+  storyId: string;
+  reviewerName: string;
+  rating: number;
+  comment: string;
+  createdAt: string;
+}
+
+export interface PublishedStory {
+  id: string;
+  authorId: string;
+  authorName: string;
+  metadata: StoryMetadata;
+  content: string;
+  summary: string;
+  tags: string[];
+  publishedAt: string;
+  reviews: StoryReview[];
+}
+
+interface LibraryState {
+  stories: PublishedStory[];
+}
+
+interface PublishInput {
+  authorId: string;
+  authorName: string;
+  metadata: StoryMetadata;
+  content: string;
+  summary: string;
+  tags: string[];
+}
+
+interface ReviewInput {
+  storyId: string;
+  reviewerName: string;
+  rating: number;
+  comment: string;
+}
+
+interface LibraryContextValue {
+  stories: PublishedStory[];
+  publishStory: (input: PublishInput) => PublishedStory;
+  addReview: (input: ReviewInput) => StoryReview;
+  getStoryById: (storyId: string) => PublishedStory | undefined;
+}
+
+const LibraryContext = createContext<LibraryContextValue | undefined>(undefined);
+
+const STORAGE_KEY = "sf:published-stories";
+
+function loadInitialState(): LibraryState {
+  const stored = localStorage.getItem(STORAGE_KEY);
+  if (!stored) {
+    return { stories: [] };
+  }
+
+  try {
+    const rawStories = JSON.parse(stored) as Array<PublishedStory & { ttsConfig?: unknown }>;
+    const stories = rawStories.map(({ ttsConfig, reviews, ...story }) => ({
+      ...story,
+      reviews: reviews ?? [],
+    }));
+    return { stories };
+  } catch (error) {
+    console.error("Failed to parse published stories", error);
+    return { stories: [] };
+  }
+}
+
+function persist(state: LibraryState) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state.stories));
+}
+
+type Action =
+  | { type: "publish"; story: PublishedStory }
+  | { type: "review"; storyId: string; review: StoryReview };
+
+function reducer(state: LibraryState, action: Action): LibraryState {
+  switch (action.type) {
+    case "publish": {
+      const stories = [action.story, ...state.stories];
+      const next = { stories };
+      persist(next);
+      return next;
+    }
+    case "review": {
+      const stories = state.stories.map((story) =>
+        story.id === action.storyId ? { ...story, reviews: [action.review, ...story.reviews] } : story
+      );
+      const next = { stories };
+      persist(next);
+      return next;
+    }
+    default:
+      return state;
+  }
+}
+
+export function LibraryProvider({ children }: { children: ReactNode }) {
+  const [state, dispatch] = useReducer(reducer, undefined, loadInitialState);
+
+  const publishStory: LibraryContextValue["publishStory"] = useCallback((input) => {
+    const story: PublishedStory = {
+      id: generateId("story"),
+      authorId: input.authorId,
+      authorName: input.authorName,
+      metadata: input.metadata,
+      content: input.content,
+      summary: input.summary,
+      tags: input.tags,
+      publishedAt: new Date().toISOString(),
+      reviews: [],
+    };
+    dispatch({ type: "publish", story });
+    return story;
+  }, []);
+
+  const addReview: LibraryContextValue["addReview"] = useCallback((input) => {
+    const review: StoryReview = {
+      id: generateId("rev"),
+      storyId: input.storyId,
+      reviewerName: input.reviewerName,
+      rating: input.rating,
+      comment: input.comment,
+      createdAt: new Date().toISOString(),
+    };
+    dispatch({ type: "review", storyId: input.storyId, review });
+    return review;
+  }, []);
+
+  const getStoryById = useCallback<LibraryContextValue["getStoryById"]>(
+    (storyId) => state.stories.find((story) => story.id === storyId),
+    [state.stories]
+  );
+
+  const value = useMemo(
+    () => ({ stories: state.stories, publishStory, addReview, getStoryById }),
+    [state.stories, publishStory, addReview, getStoryById]
+  );
+
+  return <LibraryContext.Provider value={value}>{children}</LibraryContext.Provider>;
+}
+
+export function useLibrary() {
+  const ctx = useContext(LibraryContext);
+  if (!ctx) {
+    throw new Error("useLibrary must be used within a LibraryProvider");
+  }
+  return ctx;
+}
+

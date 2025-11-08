@@ -1,0 +1,101 @@
+import { AIClient, AIClientError, FeedbackBuildRequest, StoryBuildRequest, withTimeout } from "./base";
+import { composeFeedbackPrompt, composeStorySystemPrompt, composeStoryUserPrompt } from "../prompts/storyTemplates";
+
+function geminiEndpoint(model: string, apiKey: string) {
+  return `https://generativelanguage.googleapis.com/v1/models/${model}:generateContent?key=${apiKey}`;
+}
+
+async function postGemini(url: string, body: unknown) {
+  const response = await withTimeout(
+    fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    })
+  );
+
+  if (!response.ok) {
+    const payload = await response.json().catch(() => undefined);
+    throw new AIClientError(`Gemini error (${response.status})`, response.status, payload);
+  }
+
+  return response.json();
+}
+
+function extractText(candidate: any): string | undefined {
+  const parts = candidate?.content?.parts;
+  if (!Array.isArray(parts)) return undefined;
+  return parts
+    .map((part) => part?.text)
+    .filter(Boolean)
+    .join("\n")
+    .trim();
+}
+
+export const geminiClient: AIClient = {
+  async generateStory(request: StoryBuildRequest) {
+    const model = request.model ?? request.provider.defaultModel;
+    const url = geminiEndpoint(model, request.apiKey);
+    const body = {
+      contents: [
+        {
+          role: "user",
+          parts: [
+            {
+              text:
+                composeStorySystemPrompt(request.metadata) +
+                "\n\n" +
+                composeStoryUserPrompt(request.metadata, request.prompt),
+            },
+          ],
+        },
+      ],
+      generationConfig: {
+        temperature: request.temperature ?? 0.75,
+        maxOutputTokens: request.maxTokens ?? 1400,
+      },
+    } as const;
+
+    const data = await postGemini(url, body);
+    const candidate = data.candidates?.[0];
+    const text = extractText(candidate);
+    if (!text) {
+      throw new AIClientError("Gemini returned an empty response", undefined, data);
+    }
+    return { content: text, raw: data };
+  },
+
+  async requestFeedback(request: FeedbackBuildRequest) {
+    const model = request.model ?? request.provider.defaultModel;
+    const url = geminiEndpoint(model, request.apiKey);
+    const body = {
+      contents: [
+        {
+          role: "user",
+          parts: [
+            {
+              text:
+                "You are an expert fiction editor offering constructive feedback." +
+                "\n\n" +
+                composeFeedbackPrompt(request.metadata, request.draft, request.instruction),
+            },
+          ],
+        },
+      ],
+      generationConfig: {
+        temperature: 0.35,
+        maxOutputTokens: 900,
+      },
+    } as const;
+
+    const data = await postGemini(url, body);
+    const candidate = data.candidates?.[0];
+    const text = extractText(candidate);
+    if (!text) {
+      throw new AIClientError("Gemini returned an empty feedback response", undefined, data);
+    }
+    return { content: text, raw: data };
+  },
+};

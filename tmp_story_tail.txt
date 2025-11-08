@@ -1,0 +1,30 @@
+﻿<section className="section-shell story-detail__reviews">
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45 }}>
+          <h2>Community reviews</h2>
+          <ReviewList reviews={story.reviews} />
+        </motion.div>
+        <motion.form
+          className="review-form"
+          onSubmit={handleReviewSubmit}
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.1, duration: 0.45 }}
+        >
+          <h3>Leave your feedback</h3>
+          <RatingStars value={rating} onChange={setRating} />
+          <textarea
+            value={comment}
+            onChange={(event) => setComment(event.target.value)}
+            placeholder="Share what resonated, scenes you loved, or ways to improve."
+            rows={4}
+          />
+          {reviewError && <div className="notice notice--error">{reviewError}</div>}
+          <button type="submit" className="primary-button">
+            Post review
+          </button>
+        </motion.form>
+      </section>
+    </div>
+  );
+}
+
